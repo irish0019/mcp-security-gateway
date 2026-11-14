@@ -1,0 +1,38 @@
+[
+  {
+    "timestamp": "2026-11-07T17:55:07Z",
+    "client_id": "verification-client",
+    "tool_name": "get_employee_directory",
+    "status": "allowed"
+  },
+  {
+    "timestamp": "2026-11-07T17:55:07Z",
+    "client_id": "verification-client",
+    "tool_name": "query_secure_document",
+    "status": "allowed"
+  },
+  {
+    "timestamp": "2026-11-07T17:55:07Z",
+    "client_id": "verification-client",
+    "tool_name": "query_secure_document",
+    "status": "allowed: document returned"
+  },
+  {
+    "timestamp": "2026-11-07T18:24:05Z",
+    "client_id": "1",
+    "tool_name": "get_employee_directory",
+    "status": "allowed"
+  },
+  {
+    "timestamp": "2026-11-07T18:25:20Z",
+    "client_id": "1",
+    "tool_name": "get_employee_directory",
+    "status": "allowed"
+  },
+  {
+    "timestamp": "2026-11-07T18:27:51Z",
+    "client_id": "1",
+    "tool_name": "get_employee_directory",
+    "status": "allowed"
+  }
+]
