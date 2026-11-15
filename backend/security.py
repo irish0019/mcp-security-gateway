@@ -1,4 +1,4 @@
-import json
+import sqlite3
 import threading
 import time
 from collections import deque
@@ -7,8 +7,7 @@ import re
 from typing import Deque
 
 
-AUDIT_LOG_PATH = Path(__file__).resolve().with_name("audit_log.json")
-_audit_lock = threading.Lock()
+DATABASE_PATH = Path(__file__).resolve().with_name("enterprise.db")
 
 
 def sanitize_input(query: str) -> str:
@@ -65,32 +64,35 @@ class MCPRateLimiter:
 def log_request(
     client_id: str,
     tool_name: str,
+    raw_input: str,
+    sanitized_input: str,
     status: str,
-    log_path: str | Path = AUDIT_LOG_PATH,
+    execution_time_ms: int,
 ) -> None:
-    """Append one request record to a local JSON audit log."""
-    record = {
-        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "client_id": client_id,
-        "tool_name": tool_name,
-        "status": status,
-    }
-
-    path = Path(log_path)
-    with _audit_lock:
-        records = []
-        if path.exists():
-            try:
-                with path.open("r", encoding="utf-8") as audit_file:
-                    existing = json.load(audit_file)
-                if isinstance(existing, list):
-                    records = existing
-            except (json.JSONDecodeError, OSError):
-                records = []
-
-        records.append(record)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary_path = path.with_suffix(path.suffix + ".tmp")
-        with temporary_path.open("w", encoding="utf-8") as audit_file:
-            json.dump(records, audit_file, indent=2)
-        temporary_path.replace(path)
+    """Insert one request record into the SQLite audit log."""
+    connection = sqlite3.connect(DATABASE_PATH)
+    try:
+        connection.execute(
+            """
+            INSERT INTO audit_logs (
+                client_id,
+                tool_name,
+                raw_input,
+                sanitized_input,
+                status,
+                execution_time_ms
+            )
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                client_id,
+                tool_name,
+                raw_input,
+                sanitized_input,
+                status,
+                execution_time_ms,
+            ),
+        )
+        connection.commit()
+    finally:
+        connection.close()
