@@ -25,6 +25,23 @@ def create_tables(connection: sqlite3.Connection) -> None:
     )
 
 
+def initialize_audit_logs(connection: sqlite3.Connection) -> None:
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS audit_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+            client_id TEXT,
+            tool_name TEXT,
+            raw_input TEXT,
+            sanitized_input TEXT,
+            status TEXT,
+            execution_time_ms INTEGER
+        )
+        """
+    )
+
+
 def seed_database(connection: sqlite3.Connection) -> None:
     employees = [
         (1, "Alice Johnson", "Engineering", 4),
@@ -57,6 +74,7 @@ def seed_database(connection: sqlite3.Connection) -> None:
 def setup_database() -> None:
     with sqlite3.connect(DATABASE_PATH) as connection:
         create_tables(connection)
+        initialize_audit_logs(connection)
         seed_database(connection)
 
 

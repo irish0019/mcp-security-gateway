@@ -15,15 +15,16 @@ def _prepare_request(
     client_id: str, tool_name: str, *inputs: str
 ) -> tuple[str, tuple[str, ...]] | str:
     clean_client_id = sanitize_input(client_id).strip()
+    raw_input = ", ".join(inputs)
     if not clean_client_id:
         status = "rejected: invalid client_id"
-        log_request(clean_client_id or "unknown", tool_name, status)
+        log_request(clean_client_id or "unknown", tool_name, raw_input, "", status, 0)
         return status
 
     limiter = rate_limiters.setdefault(clean_client_id, MCPRateLimiter(clean_client_id))
     if not limiter.allow_request():
         status = "rejected: rate limit exceeded"
-        log_request(clean_client_id, tool_name, status)
+        log_request(clean_client_id, tool_name, raw_input, "", status, 0)
         return status
 
     cleaned_inputs = tuple(sanitize_input(value).strip() for value in inputs)
@@ -32,7 +33,14 @@ def _prepare_request(
     else:
         status = "allowed"
 
-    log_request(clean_client_id, tool_name, status)
+    log_request(
+        clean_client_id,
+        tool_name,
+        raw_input,
+        ", ".join(cleaned_inputs),
+        status,
+        0,
+    )
     return clean_client_id, cleaned_inputs
 
 
@@ -80,18 +88,32 @@ def get_employee_directory(client_id: str, department: str = "") -> str:
 @mcp.tool()
 def query_secure_document(client_id: str, document_id: int, employee_id: int) -> str:
     """Return a document only when the employee has sufficient clearance."""
-    prepared = _prepare_request(client_id, "query_secure_document")
+    prepared = _prepare_request(
+        client_id,
+        "query_secure_document",
+        f"document_id={document_id}",
+        f"employee_id={employee_id}",
+    )
     if isinstance(prepared, str):
         return prepared
 
+    clean_client_id, sanitized_inputs = prepared
+    raw_input = f"document_id={document_id}, employee_id={employee_id}"
+    sanitized_input = ", ".join(sanitized_inputs)
     with sqlite3.connect(DATABASE_PATH) as connection:
         employee = connection.execute(
             "SELECT clearance_level FROM employees WHERE id = ?",
             (employee_id,),
         ).fetchone()
         if employee is None:
-            clean_client_id, _ = prepared
-            log_request(clean_client_id, "query_secure_document", "rejected: employee not found")
+            log_request(
+                clean_client_id,
+                "query_secure_document",
+                raw_input,
+                sanitized_input,
+                "rejected: employee not found",
+                0,
+            )
             return "Employee not found."
 
         document = connection.execute(
@@ -99,18 +121,36 @@ def query_secure_document(client_id: str, document_id: int, employee_id: int) ->
             (document_id,),
         ).fetchone()
         if document is None:
-            clean_client_id, _ = prepared
-            log_request(clean_client_id, "query_secure_document", "rejected: document not found")
+            log_request(
+                clean_client_id,
+                "query_secure_document",
+                raw_input,
+                sanitized_input,
+                "rejected: document not found",
+                0,
+            )
             return "Document not found."
 
         title, content, required_clearance = document
         if employee[0] < required_clearance:
-            clean_client_id, _ = prepared
-            log_request(clean_client_id, "query_secure_document", "rejected: insufficient clearance")
+            log_request(
+                clean_client_id,
+                "query_secure_document",
+                raw_input,
+                sanitized_input,
+                "rejected: insufficient clearance",
+                0,
+            )
             return "Insufficient clearance."
 
-        clean_client_id, _ = prepared
-        log_request(clean_client_id, "query_secure_document", "allowed: document returned")
+        log_request(
+            clean_client_id,
+            "query_secure_document",
+            raw_input,
+            sanitized_input,
+            "allowed: document returned",
+            0,
+        )
 
     return _format_rows(("title", "content", "required_clearance"), [document])
 

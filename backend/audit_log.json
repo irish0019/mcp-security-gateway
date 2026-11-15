@@ -34,5 +34,47 @@
     "client_id": "1",
     "tool_name": "get_employee_directory",
     "status": "allowed"
+  },
+  {
+    "timestamp": "2026-11-14T11:04:23Z",
+    "client_id": "1",
+    "tool_name": "get_employee_directory",
+    "status": "allowed"
+  },
+  {
+    "timestamp": "2026-11-14T11:04:55Z",
+    "client_id": "1",
+    "tool_name": "get_employee_directory",
+    "status": "allowed"
+  },
+  {
+    "timestamp": "2026-11-14T11:07:17Z",
+    "client_id": "1",
+    "tool_name": "query_secure_document",
+    "status": "allowed"
+  },
+  {
+    "timestamp": "2026-11-14T11:07:17Z",
+    "client_id": "1",
+    "tool_name": "query_secure_document",
+    "status": "allowed: document returned"
+  },
+  {
+    "timestamp": "2026-11-14T11:07:45Z",
+    "client_id": "1",
+    "tool_name": "query_secure_document",
+    "status": "allowed"
+  },
+  {
+    "timestamp": "2026-11-14T11:07:45Z",
+    "client_id": "1",
+    "tool_name": "query_secure_document",
+    "status": "rejected: insufficient clearance"
+  },
+  {
+    "timestamp": "2026-11-15T07:31:05Z",
+    "client_id": "1",
+    "tool_name": "get_employee_directory",
+    "status": "allowed"
   }
 ]
