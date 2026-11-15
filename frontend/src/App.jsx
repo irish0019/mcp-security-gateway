@@ -66,36 +66,66 @@ function App() {
   }, [])
 
   return (
-    <main className="min-h-screen bg-slate-100 px-4 py-8 text-slate-900 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-6xl">
-        <header className="mb-8">
-          <p className="text-sm font-semibold uppercase tracking-wider text-indigo-600">
-            Enterprise Monitoring
-          </p>
-          <h1 className="mt-1 text-3xl font-bold text-slate-950">Admin Dashboard</h1>
+    <main className="min-h-screen bg-gradient-to-br from-slate-50 via-slate-100 to-indigo-50 px-4 py-8 text-slate-900 sm:px-6 sm:py-10 lg:px-8">
+      <div className="mx-auto max-w-7xl">
+        <header className="mb-8 border-b border-slate-200/80 pb-6 sm:mb-10 sm:flex sm:items-end sm:justify-between">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-indigo-700">
+              Enterprise monitoring
+            </p>
+            <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-950 sm:text-4xl">
+              Admin Dashboard
+            </h1>
+            <p className="mt-2 text-sm text-slate-600">
+              Review request activity and policy outcomes.
+            </p>
+          </div>
+          <span className="mt-5 inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white/80 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm sm:mt-0">
+            <span className="size-2 rounded-full bg-indigo-500" aria-hidden="true" />
+            Request overview
+          </span>
         </header>
 
         <section
           aria-label="Request statistics"
-          className="mb-8 grid gap-4 sm:grid-cols-2"
+          className="mb-8 grid gap-5 sm:grid-cols-2"
         >
-          <article className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-            <p className="text-sm font-medium text-slate-500">Total requests</p>
-            <p className="mt-2 text-4xl font-bold text-slate-950">
-              {stats.total_requests ?? 0}
-            </p>
+          <article className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm shadow-slate-900/5 transition-shadow hover:shadow-md sm:p-7">
+            <div className="absolute inset-x-0 top-0 h-1 bg-indigo-500" aria-hidden="true" />
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-sm font-semibold text-slate-600">Total requests</p>
+                <p className="mt-3 text-4xl font-bold tracking-tight text-slate-950">
+                  {stats.total_requests ?? 0}
+                </p>
+              </div>
+              <span className="rounded-xl bg-indigo-50 px-3 py-2 text-xs font-bold uppercase tracking-wide text-indigo-700">
+                All
+              </span>
+            </div>
           </article>
-          <article className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-            <p className="text-sm font-medium text-slate-500">Blocked requests</p>
-            <p className="mt-2 text-4xl font-bold text-red-600">
-              {stats.blocked_requests ?? 0}
-            </p>
+          <article className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm shadow-slate-900/5 transition-shadow hover:shadow-md sm:p-7">
+            <div className="absolute inset-x-0 top-0 h-1 bg-rose-500" aria-hidden="true" />
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-sm font-semibold text-slate-600">Blocked requests</p>
+                <p className="mt-3 text-4xl font-bold tracking-tight text-rose-700">
+                  {stats.blocked_requests ?? 0}
+                </p>
+              </div>
+              <span className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold uppercase tracking-wide text-rose-700">
+                Blocked
+              </span>
+            </div>
           </article>
         </section>
 
-        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-          <div className="border-b border-slate-200 px-6 py-4">
-            <h2 className="text-lg font-semibold text-slate-950">Audit logs</h2>
+        <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-900/5">
+          <div className="flex flex-col gap-1 border-b border-slate-200 px-5 py-5 sm:px-6">
+            <h2 className="text-lg font-bold text-slate-950">Audit logs</h2>
+            <p className="text-sm text-slate-600">
+              A detailed record of recent client requests.
+            </p>
           </div>
 
           {loading && (
@@ -109,13 +139,13 @@ function App() {
           {!loading && !error && (
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-slate-200 text-left">
-                <thead className="bg-slate-50">
+                <thead className="bg-slate-50/90">
                   <tr>
                     {['Timestamp', 'Client', 'Tool', 'Status'].map((heading) => (
                       <th
                         key={heading}
                         scope="col"
-                        className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500"
+                        className="px-6 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-600"
                       >
                         {heading}
                       </th>
@@ -133,14 +163,14 @@ function App() {
                     logs.map((log, index) => {
                       const blocked = isBlockedStatus(log.status)
                       return (
-                        <tr key={`${log.timestamp}-${log.client_id}-${index}`}>
-                          <td className="whitespace-nowrap px-6 py-4 text-sm text-slate-600">
+                        <tr key={`${log.timestamp}-${log.client_id}-${index}`} className="transition-colors hover:bg-slate-50/80">
+                          <td className="whitespace-nowrap px-6 py-4 text-sm text-slate-700">
                             {formatTimestamp(log.timestamp)}
                           </td>
                           <td className="px-6 py-4 text-sm font-medium text-slate-900">
                             {log.client_id ?? 'Unknown'}
                           </td>
-                          <td className="px-6 py-4 text-sm text-slate-600">
+                          <td className="px-6 py-4 text-sm text-slate-700">
                             {log.tool_name ?? 'Unknown'}
                           </td>
                           <td
