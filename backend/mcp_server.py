@@ -1,9 +1,10 @@
+import os
 import sqlite3
 from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
 
-from security import MCPRateLimiter, log_request, sanitize_input
+from security import MCPRateLimiter, authorize_client, log_request, sanitize_input
 
 
 DATABASE_PATH = Path(__file__).resolve().with_name("enterprise.db")
@@ -55,8 +56,18 @@ def _format_rows(columns: tuple[str, ...], rows: list[tuple]) -> str:
 
 
 @mcp.tool()
-def get_employee_directory(client_id: str, department: str = "") -> str:
+def get_employee_directory(department: str = "") -> str:
     """List employees, optionally filtered by sanitized department name."""
+    client_id = os.environ.get("MCP_CLIENT_ID", "unknown_client")
+    tool_name = "get_employee_directory"
+    if not authorize_client(client_id, tool_name):
+        status = (
+            f"403 Forbidden: Client {client_id} is not authorized "
+            f"to access {tool_name}."
+        )
+        log_request(client_id, tool_name, department, "", status, 0)
+        return status
+
     prepared = _prepare_request(client_id, "get_employee_directory", department)
     if isinstance(prepared, str):
         return prepared
@@ -86,11 +97,22 @@ def get_employee_directory(client_id: str, department: str = "") -> str:
 
 
 @mcp.tool()
-def query_secure_document(client_id: str, document_id: int, employee_id: int) -> str:
+def query_secure_document(document_id: int, employee_id: int) -> str:
     """Return a document only when the employee has sufficient clearance."""
+    client_id = os.environ.get("MCP_CLIENT_ID", "unknown_client")
+    tool_name = "query_secure_document"
+    if not authorize_client(client_id, tool_name):
+        raw_input = f"document_id={document_id}, employee_id={employee_id}"
+        status = (
+            f"403 Forbidden: Client {client_id} is not authorized "
+            f"to access {tool_name}."
+        )
+        log_request(client_id, tool_name, raw_input, "", status, 0)
+        return status
+
     prepared = _prepare_request(
         client_id,
-        "query_secure_document",
+        tool_name,
         f"document_id={document_id}",
         f"employee_id={employee_id}",
     )

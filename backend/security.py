@@ -8,6 +8,14 @@ from typing import Deque
 
 
 DATABASE_PATH = Path(__file__).resolve().with_name("enterprise.db")
+CLIENT_PERMISSIONS: dict[str, list[str]] = {
+    "admin_client": ["get_employee_directory", "query_secure_document"],
+    "guest_client": ["get_employee_directory"],
+}
+
+
+def authorize_client(client_id: str, tool_name: str) -> bool:
+    return tool_name in CLIENT_PERMISSIONS.get(client_id, [])
 
 
 def sanitize_input(query: str) -> str:

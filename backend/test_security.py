@@ -3,7 +3,7 @@ import sqlite3
 
 import security
 from setup_db import initialize_audit_logs
-from security import MCPRateLimiter, sanitize_input
+from security import MCPRateLimiter, authorize_client, sanitize_input
 
 
 def test_sanitize_input_neutralizes_drop_table_attempt():
@@ -24,6 +24,14 @@ def test_rate_limiter_allows_five_requests_and_blocks_sixth():
 
     assert allowed_results == [True, True, True, True, True]
     assert sixth_request_allowed is False
+
+
+def test_authorize_client_checks_configured_tool_permissions():
+    assert authorize_client("admin_client", "get_employee_directory") is True
+    assert authorize_client("admin_client", "query_secure_document") is True
+    assert authorize_client("guest_client", "get_employee_directory") is True
+    assert authorize_client("guest_client", "query_secure_document") is False
+    assert authorize_client("unknown_client", "get_employee_directory") is False
 
 
 def test_log_request_inserts_audit_record_and_closes_connection(tmp_path, monkeypatch):
