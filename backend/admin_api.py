@@ -2,11 +2,12 @@ from contextlib import closing
 import sqlite3
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 
 DATABASE_PATH = Path(__file__).resolve().with_name("enterprise.db")
+API_KEY = "admin_secret_2026"
 
 app = FastAPI(title="Enterprise Admin API")
 app.add_middleware(
@@ -16,6 +17,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def verify_api_key(api_key: str | None = Header(default=None, alias="x-api-key")) -> None:
+    if api_key != API_KEY:
+        raise HTTPException(status_code=401, detail="Invalid or missing API key")
 
 
 def load_audit_logs() -> list[dict]:
@@ -36,7 +42,7 @@ def load_audit_logs() -> list[dict]:
     return [dict(log) for log in logs]
 
 
-def load_audit_stats() -> dict[str, int]:
+def load_audit_stats() -> dict[str, int | str | None]:
     try:
         with closing(sqlite3.connect(DATABASE_PATH)) as connection:
             stats = connection.execute(
@@ -49,20 +55,39 @@ def load_audit_stats() -> dict[str, int]:
                                  OR LOWER(status) LIKE '%rate limit%'
                                THEN 1
                            END
-                       ) AS blocked_requests
+                       ) AS blocked_requests,
+                       MAX(timestamp) AS last_execution
                 FROM audit_logs
                 """
             ).fetchone()
     except sqlite3.Error as exc:
         raise HTTPException(status_code=500, detail="Unable to read audit statistics") from exc
-    return {"total_requests": stats[0], "blocked_requests": stats[1]}
+    return {
+        "total_requests": stats[0],
+        "blocked_requests": stats[1],
+        "last_execution": stats[2],
+    }
+
+
+def check_database_health() -> dict[str, str]:
+    try:
+        with closing(sqlite3.connect(DATABASE_PATH)) as connection:
+            connection.execute("SELECT 1").fetchone()
+    except sqlite3.Error as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {"status": "healthy", "database": "connected"}
+
+
+@app.get("/api/health")
+def get_health() -> dict[str, str]:
+    return check_database_health()
 
 
 @app.get("/api/logs")
-def get_logs() -> list[dict]:
+def get_logs(_: None = Depends(verify_api_key)) -> list[dict]:
     return load_audit_logs()
 
 
 @app.get("/api/stats")
-def get_stats() -> dict[str, int]:
+def get_stats(_: None = Depends(verify_api_key)) -> dict[str, int | str | None]:
     return load_audit_stats()

@@ -26,7 +26,8 @@ def create_tables(connection: sqlite3.Connection) -> None:
 
 
 def initialize_audit_logs(connection: sqlite3.Connection) -> None:
-    connection.execute(
+    connection.execute("PRAGMA journal_mode=WAL;")
+    connection.executescript(
         """
         CREATE TABLE IF NOT EXISTS audit_logs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -37,10 +38,12 @@ def initialize_audit_logs(connection: sqlite3.Connection) -> None:
             sanitized_input TEXT,
             status TEXT,
             execution_time_ms INTEGER
-        )
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_audit_logs_timestamp ON audit_logs (timestamp DESC);
+        CREATE INDEX IF NOT EXISTS idx_audit_logs_status ON audit_logs (status);
         """
     )
-
 
 def seed_database(connection: sqlite3.Connection) -> None:
     employees = [
