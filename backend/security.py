@@ -10,8 +10,18 @@ from typing import Deque
 DATABASE_PATH = Path(__file__).resolve().with_name("enterprise.db")
 CLIENT_PERMISSIONS: dict[str, list[str]] = {
     "admin_client": ["get_employee_directory", "query_secure_document"],
+    "analyst_client": ["get_employee_directory", "query_secure_document"],
     "guest_client": ["get_employee_directory"],
 }
+CLIENT_CLEARANCE: dict[str, int] = {
+    "admin_client": 5,
+    "analyst_client": 3,
+    "guest_client": 2,
+}
+
+
+def get_client_clearance(client_id: str) -> int:
+    return CLIENT_CLEARANCE.get(client_id, 1)
 
 
 def authorize_client(client_id: str, tool_name: str) -> bool:

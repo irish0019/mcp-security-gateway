@@ -5,7 +5,13 @@ from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
 
-from security import MCPRateLimiter, authorize_client, log_request, sanitize_input
+from security import (
+    MCPRateLimiter,
+    authorize_client,
+    get_client_clearance,
+    log_request,
+    sanitize_input,
+)
 from setup_db import initialize_audit_logs
 
 
@@ -73,20 +79,16 @@ def get_employee_directory(department: str = "") -> str:
     client_id = os.environ.get("MCP_CLIENT_ID", "unknown_client")
     tool_name = "get_employee_directory"
     if not authorize_client(client_id, tool_name):
-        status = (
-            f"403 Forbidden: Client {client_id} is not authorized "
-            f"to access {tool_name}."
-        )
         log_request(
             client_id,
             tool_name,
             department,
             "",
-            "blocked",
+            "forbidden",
             0,
             f"Client {client_id} is not authorized to access {tool_name}.",
         )
-        return status
+        return "403 Forbidden: Insufficient permissions."
 
     prepared = _prepare_request(client_id, "get_employee_directory", department)
     if isinstance(prepared, str):
@@ -128,20 +130,28 @@ def query_secure_document(title: str) -> str:
     tool_name = "query_secure_document"
     if not authorize_client(client_id, tool_name):
         raw_input = title
-        status = (
-            f"403 Forbidden: Client {client_id} is not authorized "
-            f"to access {tool_name}."
-        )
         log_request(
             client_id,
             tool_name,
             raw_input,
             "",
-            "blocked",
+            "forbidden",
             0,
             f"Client {client_id} is not authorized to access {tool_name}.",
         )
-        return status
+        return "403 Forbidden: Insufficient permissions."
+
+    if len(title.strip()) < 2:
+        log_request(
+            client_id,
+            tool_name,
+            title,
+            title.strip(),
+            "blocked",
+            0,
+            "query too short",
+        )
+        return "Invalid query: please provide at least 2 characters."
 
     prepared = _prepare_request(client_id, tool_name, title)
     if isinstance(prepared, str):
@@ -150,18 +160,15 @@ def query_secure_document(title: str) -> str:
     raw_input = title
     clean_client_id, (title,) = prepared
     sanitized_input = title
-    clearance_level = {
-        "admin_client": 5,
-        "guest_client": 2,
-    }.get(client_id, 1)
+    clearance_level = get_client_clearance(client_id)
     with sqlite3.connect(DATABASE_PATH) as connection:
         documents = connection.execute(
             """
             SELECT title, content, required_clearance
             FROM secure_documents
-            WHERE LOWER(title) LIKE LOWER(?)
+            WHERE LOWER(title) LIKE LOWER(?) AND required_clearance <= ?
             """,
-            (f"%{title}%",),
+            (f"%{title}%", clearance_level),
         ).fetchall()
         if not documents:
             log_request(
@@ -175,21 +182,6 @@ def query_secure_document(title: str) -> str:
             )
             return "Document not found."
 
-        accessible_documents = [
-            document for document in documents if clearance_level >= document[2]
-        ]
-        if not accessible_documents:
-            log_request(
-                clean_client_id,
-                tool_name,
-                raw_input,
-                sanitized_input,
-                "blocked",
-                0,
-                "insufficient clearance",
-            )
-            return "Insufficient clearance."
-
         log_request(
             clean_client_id,
             tool_name,
@@ -200,7 +192,7 @@ def query_secure_document(title: str) -> str:
         )
 
     return _format_rows(
-        ("title", "content", "required_clearance"), accessible_documents
+        ("title", "content", "required_clearance"), documents
     )
 
 
