@@ -94,26 +94,31 @@ def get_employee_directory(department: str = "") -> str:
 
     _, (department,) = prepared
     with sqlite3.connect(DATABASE_PATH) as connection:
+        if client_id == "admin_client":
+            columns = ("id", "name", "department", "clearance_level")
+            select_columns = "id, name, department, clearance_level"
+        else:
+            columns = ("name", "department")
+            select_columns = "name, department"
+
         if department:
             rows = connection.execute(
-                """
-                SELECT id, name, department, clearance_level
+                f"""
+                SELECT {select_columns}
                 FROM employees
                 WHERE department LIKE ?
-                ORDER BY id
                 """,
                 (f"%{department}%",),
             ).fetchall()
         else:
             rows = connection.execute(
-                """
-                SELECT id, name, department, clearance_level
+                f"""
+                SELECT {select_columns}
                 FROM employees
-                ORDER BY id
                 """
             ).fetchall()
 
-    return _format_rows(("id", "name", "department", "clearance_level"), rows)
+    return _format_rows(columns, rows)
 
 
 @mcp.tool()

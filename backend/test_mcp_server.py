@@ -81,3 +81,40 @@ def test_secure_document_search_is_case_insensitive_and_checks_client_clearance(
         assert restricted_result == "Insufficient clearance."
     finally:
         connection.close()
+
+
+def test_employee_directory_enforces_field_level_rbac(monkeypatch):
+    connection = sqlite3.connect(":memory:")
+    try:
+        connection.execute(
+            """
+            CREATE TABLE employees (
+                id INTEGER PRIMARY KEY,
+                name TEXT NOT NULL,
+                department TEXT NOT NULL,
+                clearance_level INTEGER NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            "INSERT INTO employees VALUES (?, ?, ?, ?)",
+            (1, "Alice Johnson", "Engineering", 4),
+        )
+        monkeypatch.setattr(mcp_server, "DATABASE_PATH", ":memory:")
+        monkeypatch.setattr(mcp_server.sqlite3, "connect", lambda _: connection)
+        monkeypatch.setattr(mcp_server, "log_request", lambda *entry: None)
+        monkeypatch.setattr(mcp_server, "rate_limiters", {})
+
+        monkeypatch.setenv("MCP_CLIENT_ID", "guest_client")
+        guest_result = mcp_server.get_employee_directory("Engineering")
+
+        monkeypatch.setenv("MCP_CLIENT_ID", "admin_client")
+        admin_result = mcp_server.get_employee_directory("Engineering")
+
+        assert "name | department" in guest_result
+        assert "clearance_level" not in guest_result
+        assert "Alice Johnson" in guest_result
+        assert "id | name | department | clearance_level" in admin_result
+        assert "1 | Alice Johnson | Engineering | 4" in admin_result
+    finally:
+        connection.close()
