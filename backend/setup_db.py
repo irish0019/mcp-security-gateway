@@ -37,11 +37,42 @@ def initialize_audit_logs(connection: sqlite3.Connection) -> None:
             raw_input TEXT,
             sanitized_input TEXT,
             status TEXT,
+            reason TEXT,
             execution_time_ms INTEGER
         );
 
         CREATE INDEX IF NOT EXISTS idx_audit_logs_timestamp ON audit_logs (timestamp DESC);
         CREATE INDEX IF NOT EXISTS idx_audit_logs_status ON audit_logs (status);
+        """
+    )
+    columns = {
+        row[1] for row in connection.execute("PRAGMA table_info(audit_logs)")
+    }
+    if "reason" not in columns:
+        connection.execute("ALTER TABLE audit_logs ADD COLUMN reason TEXT")
+
+    connection.execute(
+        """
+        UPDATE audit_logs
+        SET reason = CASE
+                WHEN LOWER(status) LIKE 'blocked: %'
+                  OR LOWER(status) LIKE 'rejected: %'
+                  OR LOWER(status) LIKE 'accepted: %'
+                THEN TRIM(SUBSTR(status, INSTR(status, ':') + 1))
+                WHEN LOWER(status) LIKE '%403 forbidden%'
+                  OR LOWER(status) LIKE 'rate limit%'
+                THEN status
+                ELSE reason
+            END,
+            status = CASE
+                WHEN LOWER(status) LIKE '%blocked%'
+                  OR LOWER(status) LIKE '%rejected%'
+                  OR LOWER(status) LIKE '%rate limit%'
+                  OR LOWER(status) LIKE '%403 forbidden%'
+                THEN 'blocked'
+                ELSE 'allowed'
+            END
+        WHERE status NOT IN ('allowed', 'blocked')
         """
     )
 

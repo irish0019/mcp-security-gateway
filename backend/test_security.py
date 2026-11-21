@@ -54,15 +54,16 @@ def test_log_request_inserts_audit_record_and_closes_connection(tmp_path, monkey
         "test-tool",
         "SELECT * FROM employees",
         "SELECT * FROM employees",
-        "allowed",
+        "blocked",
         12,
+        "client not authorized",
     )
 
     with closing(original_connect(database_path)) as connection:
         row = connection.execute(
             """
             SELECT client_id, tool_name, raw_input, sanitized_input, status,
-                   execution_time_ms
+                   reason, execution_time_ms
             FROM audit_logs
             """
         ).fetchone()
@@ -72,7 +73,8 @@ def test_log_request_inserts_audit_record_and_closes_connection(tmp_path, monkey
         "test-tool",
         "SELECT * FROM employees",
         "SELECT * FROM employees",
-        "allowed",
+        "blocked",
+        "client not authorized",
         12,
     )
     try:
@@ -81,3 +83,44 @@ def test_log_request_inserts_audit_record_and_closes_connection(tmp_path, monkey
         pass
     else:
         raise AssertionError("log_request left the database connection open")
+
+
+def test_initialize_audit_logs_migrates_legacy_statuses(tmp_path):
+    database_path = tmp_path / "enterprise.db"
+    with closing(sqlite3.connect(database_path)) as connection:
+        connection.execute(
+            """
+            CREATE TABLE audit_logs (
+                id INTEGER PRIMARY KEY,
+                timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+                client_id TEXT,
+                tool_name TEXT,
+                raw_input TEXT,
+                sanitized_input TEXT,
+                status TEXT,
+                execution_time_ms INTEGER
+            )
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO audit_logs (client_id, tool_name, status)
+            VALUES (?, ?, ?)
+            """,
+            (
+                "guest_client",
+                "query_secure_document",
+                "403 Forbidden: Client guest_client is not authorized to access query_secure_document.",
+            ),
+        )
+
+        initialize_audit_logs(connection)
+
+        row = connection.execute(
+            "SELECT status, reason FROM audit_logs"
+        ).fetchone()
+
+    assert row == (
+        "blocked",
+        "403 Forbidden: Client guest_client is not authorized to access query_secure_document.",
+    )

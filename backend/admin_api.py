@@ -12,6 +12,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 from pwdlib import PasswordHash
 
+from setup_db import initialize_audit_logs
+
 
 DATABASE_PATH = Path(__file__).resolve().with_name("enterprise.db")
 load_dotenv(dotenv_path=Path(__file__).resolve().with_name(".env"))
@@ -35,6 +37,9 @@ class LoginRequest(BaseModel):
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
+    with closing(sqlite3.connect(DATABASE_PATH)) as connection:
+        initialize_audit_logs(connection)
+        connection.commit()
     application.state.password_hasher = PasswordHash.recommended()
     application.state.admin_password_hash = application.state.password_hasher.hash(
         _required_environment_variable("ADMIN_PASSWORD")
@@ -108,7 +113,7 @@ def load_audit_logs() -> list[dict]:
             logs = connection.execute(
                 """
                 SELECT timestamp, client_id, tool_name, raw_input, sanitized_input,
-                       status, execution_time_ms
+                       status, reason, execution_time_ms
                 FROM audit_logs
                 ORDER BY timestamp DESC
                 LIMIT 50
@@ -127,9 +132,7 @@ def load_audit_stats() -> dict[str, int | str | None]:
                 SELECT COUNT(*) AS total_requests,
                        COUNT(
                            CASE
-                               WHEN LOWER(status) LIKE '%blocked%'
-                                 OR LOWER(status) LIKE '%rejected%'
-                                 OR LOWER(status) LIKE '%rate limit%'
+                               WHEN status = 'blocked'
                                THEN 1
                            END
                        ) AS blocked_requests,

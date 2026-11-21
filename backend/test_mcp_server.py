@@ -1,3 +1,4 @@
+import sqlite3
 from inspect import signature
 
 import mcp_server
@@ -10,10 +11,10 @@ def test_unauthorized_client_requests_are_logged_and_rejected(monkeypatch):
 
     directory_result = mcp_server.get_employee_directory("Engineering")
     monkeypatch.setenv("MCP_CLIENT_ID", "guest_client")
-    document_result = mcp_server.query_secure_document(1, 1)
+    document_result = mcp_server.query_secure_document("Incident Response")
 
     assert "client_id" not in signature(mcp_server.get_employee_directory).parameters
-    assert "client_id" not in signature(mcp_server.query_secure_document).parameters
+    assert tuple(signature(mcp_server.query_secure_document).parameters) == ("title",)
     assert directory_result == (
         "403 Forbidden: Client unknown_client is not authorized "
         "to access get_employee_directory."
@@ -28,15 +29,55 @@ def test_unauthorized_client_requests_are_logged_and_rejected(monkeypatch):
             "get_employee_directory",
             "Engineering",
             "",
-            directory_result,
+            "blocked",
             0,
+            "Client unknown_client is not authorized to access get_employee_directory.",
         ),
         (
             "guest_client",
             "query_secure_document",
-            "document_id=1, employee_id=1",
+            "Incident Response",
             "",
-            document_result,
+            "blocked",
             0,
+            "Client guest_client is not authorized to access query_secure_document.",
         ),
     ]
+
+
+def test_secure_document_search_is_case_insensitive_and_checks_client_clearance(
+    monkeypatch,
+):
+    connection = sqlite3.connect(":memory:")
+    try:
+        connection.execute(
+            """
+            CREATE TABLE secure_documents (
+                id INTEGER PRIMARY KEY,
+                title TEXT NOT NULL,
+                content TEXT NOT NULL,
+                required_clearance INTEGER NOT NULL
+            )
+            """
+        )
+        connection.executemany(
+            "INSERT INTO secure_documents VALUES (?, ?, ?, ?)",
+            [
+                (1, "Incident Response Plan", "Accessible content", 5),
+                (2, "Restricted Incident Notes", "Restricted content", 6),
+            ],
+        )
+        monkeypatch.setattr(mcp_server, "DATABASE_PATH", ":memory:")
+        monkeypatch.setattr(mcp_server.sqlite3, "connect", lambda _: connection)
+        monkeypatch.setattr(mcp_server, "log_request", lambda *entry: None)
+        monkeypatch.setattr(mcp_server, "rate_limiters", {})
+        monkeypatch.setenv("MCP_CLIENT_ID", "admin_client")
+
+        result = mcp_server.query_secure_document("incident response")
+        restricted_result = mcp_server.query_secure_document("restricted")
+
+        assert "Incident Response Plan | Accessible content | 5" in result
+        assert "Restricted Incident Notes" not in result
+        assert restricted_result == "Insufficient clearance."
+    finally:
+        connection.close()

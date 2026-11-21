@@ -13,18 +13,26 @@ def test_logs_return_latest_50_and_stats_use_database_counts(tmp_path, monkeypat
     database_path = tmp_path / "enterprise.db"
     with closing(sqlite3.connect(database_path)) as connection:
         initialize_audit_logs(connection)
-        statuses = ["Blocked", "rejected: invalid client_id", "allowed", "rate limit exceeded"]
+        requests = [
+            ("blocked", "unauthorized client"),
+            ("blocked", "invalid client_id"),
+            ("allowed", None),
+            ("blocked", "rate limit exceeded"),
+            ("blocked", "insufficient clearance"),
+        ]
         connection.executemany(
             """
-            INSERT INTO audit_logs (timestamp, client_id, tool_name, status)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO audit_logs (
+                timestamp, client_id, tool_name, status, reason
+            )
+            VALUES (?, ?, ?, ?, ?)
             """,
             [
                 (
                     (datetime(2026, 1, 1) + timedelta(minutes=index)).isoformat(),
                     f"client-{index}",
                     "test-tool",
-                    statuses[index % len(statuses)],
+                    *requests[index % len(requests)],
                 )
                 for index in range(55)
             ],
@@ -37,10 +45,12 @@ def test_logs_return_latest_50_and_stats_use_database_counts(tmp_path, monkeypat
 
     assert len(logs) == 50
     assert logs[0]["client_id"] == "client-54"
+    assert logs[0]["status"] == "blocked"
+    assert logs[0]["reason"] == "insufficient clearance"
     assert logs[-1]["client_id"] == "client-5"
     assert stats == {
         "total_requests": 55,
-        "blocked_requests": 41,
+        "blocked_requests": 44,
         "last_execution": (datetime(2026, 1, 1) + timedelta(minutes=54)).isoformat(),
     }
 

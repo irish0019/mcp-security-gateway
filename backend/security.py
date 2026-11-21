@@ -76,6 +76,7 @@ def log_request(
     sanitized_input: str,
     status: str,
     execution_time_ms: int,
+    reason: str | None = None,
 ) -> None:
     """Insert one request record into the SQLite audit log."""
     connection = sqlite3.connect(DATABASE_PATH)
@@ -88,9 +89,10 @@ def log_request(
                 raw_input,
                 sanitized_input,
                 status,
+                reason,
                 execution_time_ms
             )
-            VALUES (?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 client_id,
@@ -98,6 +100,7 @@ def log_request(
                 raw_input,
                 sanitized_input,
                 status,
+                reason,
                 execution_time_ms,
             ),
         )
