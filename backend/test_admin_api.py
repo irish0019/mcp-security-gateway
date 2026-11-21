@@ -1,9 +1,11 @@
 from contextlib import closing
 import sqlite3
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import admin_api
+import jwt
 from fastapi.testclient import TestClient
+from pwdlib import PasswordHash
 from setup_db import initialize_audit_logs
 
 
@@ -43,17 +45,82 @@ def test_logs_return_latest_50_and_stats_use_database_counts(tmp_path, monkeypat
     }
 
 
-def test_api_key_is_required_for_protected_routes(tmp_path, monkeypatch):
+def test_login_and_bearer_token_protect_routes(tmp_path, monkeypatch):
     database_path = tmp_path / "enterprise.db"
     with closing(sqlite3.connect(database_path)) as connection:
         initialize_audit_logs(connection)
     monkeypatch.setattr(admin_api, "DATABASE_PATH", database_path)
-    client = TestClient(admin_api.app)
+    monkeypatch.setattr(admin_api, "ADMIN_USERNAME", "test-admin")
+    monkeypatch.setattr(admin_api, "JWT_SECRET", "test-jwt-secret-that-is-at-least-32-bytes")
 
-    for path in ("/api/logs", "/api/stats"):
-        assert client.get(path).status_code == 401
-        assert client.get(path, headers={"x-api-key": "wrong-key"}).status_code == 401
-        assert client.get(path, headers={"x-api-key": "admin_secret_2026"}).status_code == 200
+    with TestClient(admin_api.app) as client:
+        admin_api.app.state.admin_password_hash = PasswordHash.recommended().hash(
+            "test-password"
+        )
+
+        assert client.post(
+            "/api/login",
+            json={"username": "wrong-admin", "password": "test-password"},
+        ).status_code == 401
+        assert client.post(
+            "/api/login",
+            json={"username": "test-admin", "password": "wrong-password"},
+        ).status_code == 401
+
+        login_response = client.post(
+            "/api/login",
+            json={"username": "test-admin", "password": "test-password"},
+        )
+        assert login_response.status_code == 200
+        token_response = login_response.json()
+        assert token_response["token_type"] == "bearer"
+        decoded_token = jwt.decode(
+            token_response["access_token"],
+            "test-jwt-secret-that-is-at-least-32-bytes",
+            algorithms=["HS256"],
+        )
+        assert decoded_token["sub"] == "test-admin"
+        assert 0 < decoded_token["exp"] - datetime.now(timezone.utc).timestamp() <= 1800
+
+        for path in ("/api/logs", "/api/stats"):
+            assert client.get(path).status_code == 401
+            assert client.get(path, headers={"Authorization": "Bearer invalid"}).status_code == 401
+            assert client.get(
+                path,
+                headers={"Authorization": f"Bearer {token_response['access_token']}"},
+            ).status_code == 200
+
+        forged_token = jwt.encode(
+            {"sub": "test-admin", "exp": datetime.now(timezone.utc) + timedelta(minutes=5)},
+            "incorrect-secret-that-is-at-least-32-bytes",
+            algorithm="HS256",
+        )
+        assert client.get(
+            "/api/logs",
+            headers={"Authorization": f"Bearer {forged_token}"},
+        ).status_code == 401
+
+        expired_token = jwt.encode(
+            {
+                "sub": "test-admin",
+                "exp": datetime.now(timezone.utc) - timedelta(seconds=1),
+            },
+            "test-jwt-secret-that-is-at-least-32-bytes",
+            algorithm="HS256",
+        )
+        assert client.get(
+            "/api/logs",
+            headers={"Authorization": f"Bearer {expired_token}"},
+        ).status_code == 401
+        token_without_expiration = jwt.encode(
+            {"sub": "test-admin"},
+            "test-jwt-secret-that-is-at-least-32-bytes",
+            algorithm="HS256",
+        )
+        assert client.get(
+            "/api/logs",
+            headers={"Authorization": f"Bearer {token_without_expiration}"},
+        ).status_code == 401
 
 
 def test_health_check_reports_database_status(tmp_path, monkeypatch):
