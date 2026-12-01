@@ -1,10 +1,18 @@
+from contextlib import closing
 import os
 import sqlite3
 from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
 
-from security import MCPRateLimiter, authorize_client, log_request, sanitize_input
+from security import (
+    MCPRateLimiter,
+    authorize_client,
+    get_client_clearance,
+    log_request,
+    sanitize_input,
+)
+from setup_db import initialize_audit_logs
 
 
 DATABASE_PATH = Path(__file__).resolve().with_name("enterprise.db")
@@ -18,29 +26,39 @@ def _prepare_request(
     clean_client_id = sanitize_input(client_id).strip()
     raw_input = ", ".join(inputs)
     if not clean_client_id:
-        status = "rejected: invalid client_id"
-        log_request(clean_client_id or "unknown", tool_name, raw_input, "", status, 0)
-        return status
+        message = "invalid client_id"
+        log_request(
+            clean_client_id or "unknown",
+            tool_name,
+            raw_input,
+            "",
+            "blocked",
+            0,
+            message,
+        )
+        return f"rejected: {message}"
 
     limiter = rate_limiters.setdefault(clean_client_id, MCPRateLimiter(clean_client_id))
     if not limiter.allow_request():
-        status = "rejected: rate limit exceeded"
-        log_request(clean_client_id, tool_name, raw_input, "", status, 0)
-        return status
+        message = "rate limit exceeded"
+        log_request(
+            clean_client_id, tool_name, raw_input, "", "blocked", 0, message
+        )
+        return f"rejected: {message}"
 
     cleaned_inputs = tuple(sanitize_input(value).strip() for value in inputs)
-    if any(value != original.strip() for value, original in zip(cleaned_inputs, inputs)):
-        status = "accepted: input sanitized"
-    else:
-        status = "allowed"
+    was_sanitized = any(
+        value != original.strip() for value, original in zip(cleaned_inputs, inputs)
+    )
 
     log_request(
         clean_client_id,
         tool_name,
         raw_input,
         ", ".join(cleaned_inputs),
-        status,
+        "allowed",
         0,
+        "input sanitized" if was_sanitized else None,
     )
     return clean_client_id, cleaned_inputs
 
@@ -61,12 +79,16 @@ def get_employee_directory(department: str = "") -> str:
     client_id = os.environ.get("MCP_CLIENT_ID", "unknown_client")
     tool_name = "get_employee_directory"
     if not authorize_client(client_id, tool_name):
-        status = (
-            f"403 Forbidden: Client {client_id} is not authorized "
-            f"to access {tool_name}."
+        log_request(
+            client_id,
+            tool_name,
+            department,
+            "",
+            "forbidden",
+            0,
+            f"Client {client_id} is not authorized to access {tool_name}.",
         )
-        log_request(client_id, tool_name, department, "", status, 0)
-        return status
+        return "403 Forbidden: Insufficient permissions."
 
     prepared = _prepare_request(client_id, "get_employee_directory", department)
     if isinstance(prepared, str):
@@ -74,108 +96,108 @@ def get_employee_directory(department: str = "") -> str:
 
     _, (department,) = prepared
     with sqlite3.connect(DATABASE_PATH) as connection:
+        if client_id == "admin_client":
+            columns = ("id", "name", "department", "clearance_level")
+            select_columns = "id, name, department, clearance_level"
+        else:
+            columns = ("name", "department")
+            select_columns = "name, department"
+
         if department:
             rows = connection.execute(
-                """
-                SELECT id, name, department, clearance_level
+                f"""
+                SELECT {select_columns}
                 FROM employees
                 WHERE department LIKE ?
-                ORDER BY id
                 """,
                 (f"%{department}%",),
             ).fetchall()
         else:
             rows = connection.execute(
-                """
-                SELECT id, name, department, clearance_level
+                f"""
+                SELECT {select_columns}
                 FROM employees
-                ORDER BY id
                 """
             ).fetchall()
 
-    return _format_rows(("id", "name", "department", "clearance_level"), rows)
+    return _format_rows(columns, rows)
 
 
 @mcp.tool()
-def query_secure_document(document_id: int, employee_id: int) -> str:
-    """Return a document only when the employee has sufficient clearance."""
+def query_secure_document(title: str) -> str:
+    """Search documents by title, returning only those within client clearance."""
     client_id = os.environ.get("MCP_CLIENT_ID", "unknown_client")
     tool_name = "query_secure_document"
     if not authorize_client(client_id, tool_name):
-        raw_input = f"document_id={document_id}, employee_id={employee_id}"
-        status = (
-            f"403 Forbidden: Client {client_id} is not authorized "
-            f"to access {tool_name}."
+        raw_input = title
+        log_request(
+            client_id,
+            tool_name,
+            raw_input,
+            "",
+            "forbidden",
+            0,
+            f"Client {client_id} is not authorized to access {tool_name}.",
         )
-        log_request(client_id, tool_name, raw_input, "", status, 0)
-        return status
+        return "403 Forbidden: Insufficient permissions."
 
-    prepared = _prepare_request(
-        client_id,
-        tool_name,
-        f"document_id={document_id}",
-        f"employee_id={employee_id}",
-    )
+    if len(title.strip()) < 2:
+        log_request(
+            client_id,
+            tool_name,
+            title,
+            title.strip(),
+            "blocked",
+            0,
+            "query too short",
+        )
+        return "Invalid query: please provide at least 2 characters."
+
+    prepared = _prepare_request(client_id, tool_name, title)
     if isinstance(prepared, str):
         return prepared
 
-    clean_client_id, sanitized_inputs = prepared
-    raw_input = f"document_id={document_id}, employee_id={employee_id}"
-    sanitized_input = ", ".join(sanitized_inputs)
+    raw_input = title
+    clean_client_id, (title,) = prepared
+    sanitized_input = title
+    clearance_level = get_client_clearance(client_id)
     with sqlite3.connect(DATABASE_PATH) as connection:
-        employee = connection.execute(
-            "SELECT clearance_level FROM employees WHERE id = ?",
-            (employee_id,),
-        ).fetchone()
-        if employee is None:
+        documents = connection.execute(
+            """
+            SELECT title, content, required_clearance
+            FROM secure_documents
+            WHERE LOWER(title) LIKE LOWER(?) AND required_clearance <= ?
+            """,
+            (f"%{title}%", clearance_level),
+        ).fetchall()
+        if not documents:
             log_request(
                 clean_client_id,
-                "query_secure_document",
+                tool_name,
                 raw_input,
                 sanitized_input,
-                "rejected: employee not found",
+                "blocked",
                 0,
-            )
-            return "Employee not found."
-
-        document = connection.execute(
-            "SELECT title, content, required_clearance FROM secure_documents WHERE id = ?",
-            (document_id,),
-        ).fetchone()
-        if document is None:
-            log_request(
-                clean_client_id,
-                "query_secure_document",
-                raw_input,
-                sanitized_input,
-                "rejected: document not found",
-                0,
+                "document not found",
             )
             return "Document not found."
 
-        title, content, required_clearance = document
-        if employee[0] < required_clearance:
-            log_request(
-                clean_client_id,
-                "query_secure_document",
-                raw_input,
-                sanitized_input,
-                "rejected: insufficient clearance",
-                0,
-            )
-            return "Insufficient clearance."
-
         log_request(
             clean_client_id,
-            "query_secure_document",
+            tool_name,
             raw_input,
             sanitized_input,
-            "allowed: document returned",
+            "allowed",
             0,
         )
 
-    return _format_rows(("title", "content", "required_clearance"), [document])
+    return _format_rows(
+        ("title", "content", "required_clearance"), documents
+    )
 
 
 if __name__ == "__main__":
+    with closing(sqlite3.connect(DATABASE_PATH)) as connection:
+        initialize_audit_logs(connection)
+        connection.commit()
     mcp.run(transport="stdio")

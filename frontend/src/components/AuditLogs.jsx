@@ -23,7 +23,7 @@ function AuditLogs({ logs, loading, error }) {
           <table className="min-w-full divide-y divide-slate-200 text-left">
             <thead className="bg-slate-50/90">
               <tr>
-                {['Timestamp', 'Client', 'Tool', 'Status'].map((heading) => (
+                {['Timestamp', 'Client', 'Tool', 'Status', 'Reason'].map((heading) => (
                   <th
                     key={heading}
                     scope="col"
@@ -37,7 +37,7 @@ function AuditLogs({ logs, loading, error }) {
             <tbody className="divide-y divide-slate-200">
               {logs.length === 0 ? (
                 <tr>
-                  <td colSpan="4" className="px-6 py-10 text-center text-slate-500">
+                  <td colSpan="5" className="px-6 py-10 text-center text-slate-500">
                     No audit logs found.
                   </td>
                 </tr>
@@ -64,6 +64,9 @@ function AuditLogs({ logs, loading, error }) {
                         }`}
                       >
                         {log.status ?? 'Unknown'}
+                      </td>
+                      <td className="px-6 py-4 text-sm text-slate-700">
+                        {log.reason ?? '—'}
                       </td>
                     </tr>
                   )

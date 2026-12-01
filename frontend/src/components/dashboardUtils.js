@@ -6,10 +6,5 @@ export function formatTimestamp(timestamp) {
 }
 
 export function isBlockedStatus(status) {
-  const normalizedStatus = String(status ?? '').toLowerCase()
-  return (
-    normalizedStatus.includes('blocked') ||
-    normalizedStatus.includes('rejected') ||
-    normalizedStatus.includes('rate limit')
-  )
+  return String(status ?? '').toLowerCase() === 'blocked'
 }
