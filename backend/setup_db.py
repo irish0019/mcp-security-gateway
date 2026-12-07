@@ -1,8 +1,11 @@
+import os
 import sqlite3
 from pathlib import Path
 
 
-DATABASE_PATH = Path(__file__).resolve().with_name("enterprise.db")
+DATABASE_PATH = Path(
+    os.getenv("DATABASE_PATH", Path(__file__).resolve().with_name("enterprise.db"))
+)
 
 
 def create_tables(connection: sqlite3.Connection) -> None:

@@ -2,3 +2,5 @@
 .vscode
 __pycache__
 backend/.env
+enterprise.db
+package-lock.json

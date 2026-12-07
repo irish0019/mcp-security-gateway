@@ -77,9 +77,16 @@ During adversarial LLM red-teaming against the gateway, `get_employee_directory`
 
 ## Local Setup & Installation
 
+### Run the dashboard with Docker
+With Docker Compose installed, start the backend and dashboard with one command:
+```bash
+docker compose up --build
+```
+Open `http://localhost:5173` and sign in with `admin` / `admin`. The SQLite database is stored in a named Docker volume and initialized on first start. The default credentials and signing secret are for local development only; set `ADMIN_USERNAME`, `ADMIN_PASSWORD`, and `JWT_SECRET` in the environment before deploying, and do not expose these services publicly without configuring them.
+
 ### 1. Clone & Configure Environment
 ```bash
-git clone https://github.com/yourusername/your-repo.git
+git clone https://github.com/irish0019/mcp-security-gateway.git
 cd your-repo/backend
 ```
 

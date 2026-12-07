@@ -1,3 +1,4 @@
+import os
 import sqlite3
 import threading
 import time
@@ -7,7 +8,9 @@ import re
 from typing import Deque
 
 
-DATABASE_PATH = Path(__file__).resolve().with_name("enterprise.db")
+DATABASE_PATH = Path(
+    os.getenv("DATABASE_PATH", Path(__file__).resolve().with_name("enterprise.db"))
+)
 CLIENT_PERMISSIONS: dict[str, list[str]] = {
     "admin_client": ["get_employee_directory", "query_secure_document"],
     "analyst_client": ["get_employee_directory", "query_secure_document"],

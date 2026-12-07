@@ -1,0 +1,30 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    environment:
+      DATABASE_PATH: /data/enterprise.db
+      JWT_SECRET: ${JWT_SECRET:-local-development-secret-change-before-deployment}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
+    command:
+      - sh
+      - -c
+      - >-
+        if [ ! -f "$$DATABASE_PATH" ]; then python setup_db.py; fi;
+        exec uvicorn admin_api:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - database:/data
+
+  frontend:
+    build:
+      context: ./frontend
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:5173:5173"
+
+volumes:
+  database:

@@ -15,7 +15,9 @@ from pwdlib import PasswordHash
 from setup_db import initialize_audit_logs
 
 
-DATABASE_PATH = Path(__file__).resolve().with_name("enterprise.db")
+DATABASE_PATH = Path(
+    os.getenv("DATABASE_PATH", Path(__file__).resolve().with_name("enterprise.db"))
+)
 load_dotenv(dotenv_path=Path(__file__).resolve().with_name(".env"))
 
 
