@@ -8,7 +8,6 @@ Rather than exposing internal databases directly to LLMs, this gateway enforces 
 
 ## Dashboard & Verification
 
-> **Note:** Replace the placeholder paths below with your screenshots in `assets/` before pushing to GitHub.
 
 | Admin Observability Dashboard | Automated Security Test Suite (`pytest -v`) |
 | :---: | :---: |
